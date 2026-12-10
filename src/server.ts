@@ -45,10 +45,24 @@ function json(res: ServerResponse, status: number, body: unknown): void {
   res.end(data);
 }
 
-function authorize(req: IncomingMessage, policy: BindPolicy, url: URL): boolean {
-  if (!policy.auth_required || !policy.token) return true;
-  const provided = extractToken(req.headers, url.searchParams.get("token"));
-  return tokenMatches(provided, policy.token);
+const QUERY_REFUSAL = {
+  ok: false as const,
+  code: "AZVPN-QUERY-TOKEN-REFUSED",
+  note: "URL query credentials are refused. Send Authorization: Bearer or x-azvpn-token. The query value was not recorded.",
+};
+
+type AuthDecision = "ok" | "reject" | "query";
+
+function decideAuth(req: IncomingMessage, policy: BindPolicy, url: URL): AuthDecision {
+  let provided: string | undefined;
+  try {
+    provided = extractToken(req.headers, url.searchParams.get("token"));
+  } catch (err) {
+    if (err instanceof BindPolicyError && err.code === "AZVPN-QUERY-TOKEN-REFUSED") return "query";
+    throw err;
+  }
+  if (!policy.auth_required || !policy.token) return "ok";
+  return tokenMatches(provided, policy.token) ? "ok" : "reject";
 }
 
 export interface ServeOptions {
@@ -73,11 +87,16 @@ function attachHandler(
   server.on("request", async (req: IncomingMessage, res: ServerResponse) => {
     const proto = tlsOn ? "https" : "http";
     const url = new URL(req.url ?? "/", `${proto}://${req.headers.host ?? DEFAULT_BIND}`);
-    if (!authorize(req, policy, url)) {
+    const auth = decideAuth(req, policy, url);
+    if (auth === "query") {
+      json(res, 401, QUERY_REFUSAL);
+      return;
+    }
+    if (auth === "reject") {
       json(res, 401, {
         ok: false,
         code: "AZVPN-AUTH-FAIL",
-        note: "Bearer token required (Authorization: Bearer … or x-azvpn-token). Query ?token= is accepted but leaks.",
+        note: "Bearer token required (Authorization: Bearer … or x-azvpn-token). URL query tokens are refused.",
       });
       return;
     }
@@ -118,9 +137,12 @@ function attachHandler(
   server.on("upgrade", (req, socket, head) => {
     const proto = tlsOn ? "https" : "http";
     const url = new URL(req.url ?? "/", `${proto}://${DEFAULT_BIND}`);
-    if (!authorize(req, policy, url)) {
-      socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
-      socket.destroy();
+    const auth = decideAuth(req, policy, url);
+    if (auth !== "ok") {
+      const note = auth === "query" ? "URL query credentials are refused.\n" : "";
+      socket.end(
+        `HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${note}`,
+      );
       return;
     }
     if (url.pathname !== "/v1/ws") {

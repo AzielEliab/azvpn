@@ -1,6 +1,28 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { assertBindPolicy, BindPolicyError, isLoopbackHost, tokenMatches } from "../src/bind.js";
+import { assertBindPolicy, BindPolicyError, extractToken, isLoopbackHost, tokenMatches } from "../src/bind.js";
+
+describe("query credentials", () => {
+  it("refuses a URL query token and does not echo it", () => {
+    const secret = "query-credential-do-not-record";
+    assert.throws(
+      () => extractToken({ authorization: `Bearer ${secret}` }, secret),
+      (err: unknown) => {
+        assert.ok(err instanceof BindPolicyError);
+        assert.equal(err.code, "AZVPN-QUERY-TOKEN-REFUSED");
+        assert.equal(err.message.includes(secret), false);
+        assert.equal(JSON.stringify(err.toJSON()).includes(secret), false);
+        return true;
+      },
+    );
+    assert.throws(
+      () => extractToken({}, ""),
+      (err: unknown) => err instanceof BindPolicyError && err.code === "AZVPN-QUERY-TOKEN-REFUSED",
+    );
+    assert.equal(extractToken({ authorization: "Bearer header-token-ok-1" }, null), "header-token-ok-1");
+    assert.equal(extractToken({ "x-azvpn-token": "header-token-ok-1" }, undefined), "header-token-ok-1");
+  });
+});
 
 describe("bind policy", () => {
   it("treats 127/8 and localhost as loopback", () => {
@@ -43,15 +65,41 @@ describe("bind policy", () => {
     );
   });
 
-  it("allows non-loopback only with opt-in and token", () => {
+  it("refuses non-loopback lab bind without TLS", () => {
+    assert.throws(
+      () =>
+        assertBindPolicy({
+          host: "0.0.0.0",
+          exposeNonLoopback: true,
+          token: "sixteen-chars-ok",
+        }),
+      (err: unknown) => err instanceof BindPolicyError && err.code === "AZVPN-BIND-TLS-REQUIRED",
+    );
+    assert.throws(
+      () =>
+        assertBindPolicy({
+          host: "192.168.1.9",
+          exposeNonLoopback: true,
+          token: "sixteen-chars-ok",
+          tls: false,
+        }),
+      (err: unknown) => err instanceof BindPolicyError && err.code === "AZVPN-BIND-TLS-REQUIRED",
+    );
+  });
+
+  it("allows non-loopback only with opt-in, token, and TLS", () => {
     const policy = assertBindPolicy({
       host: "0.0.0.0",
       exposeNonLoopback: true,
       token: "sixteen-chars-ok",
+      tls: true,
     });
     assert.equal(policy.loopback, false);
     assert.equal(policy.auth_required, true);
+    assert.equal(policy.tls, true);
+    assert.equal(policy.transport, "https_ws");
     assert.ok(policy.danger);
+    assert.doesNotMatch(policy.danger ?? "", /token=/);
     assert.equal(tokenMatches("sixteen-chars-ok", policy.token!), true);
     assert.equal(tokenMatches("wrong-token-here1", policy.token!), false);
   });

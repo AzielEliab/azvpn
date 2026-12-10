@@ -40,7 +40,7 @@ npx tsx src/cli.ts --help
 
 Lab TLS, certificates, and listening beyond this machine are under `azvpn help advanced`.
 
-State file: `./.azvpn-state.json` (`--state` or `AZVPN_STATE`). Treat it as local secrets.
+State file: `./.azvpn-state.json` (`--state` or `AZVPN_STATE`). Session, hop, and ticket secrets are sealed in that file (mode 0600). `AZVPN_STATE_PASSPHRASE` is higher-assurance custody: the state file alone does not hold the wrapping key. Without it, a sibling `.key` file (mode 0600) holds that key. A damaged state file is moved aside and is not replaced. `azvpn --recover-state` starts a new file and leaves the quarantine in place.
 
 ## Library
 
@@ -79,13 +79,13 @@ The FragGate catalog kind `https_ws` on aziel-runtime is a neighbor Worker. This
 
 `azvpn ui` binds **127.0.0.1**.
 
-Listening on another address needs both flags:
+Listening on another address needs the expose flag, a token, and TLS:
 
 ```bash
-npx tsx src/cli.ts ui --host 0.0.0.0 --expose-non-loopback --token "$AZVPN_TOKEN"
+npx tsx src/cli.ts ui --host 0.0.0.0 --expose-non-loopback --token "$AZVPN_TOKEN" --tls --tls-cert ./lab-tls/cert.pem --tls-key ./lab-tls/key.pem
 ```
 
-The token is at least 16 characters (`--token` or `AZVPN_TOKEN`). Off-machine requests send `Authorization: Bearer …` or `x-azvpn-token`. A `?token=` query works and leaks in logs and Referer. Loopback stays the ordinary path.
+The token is at least 16 characters (`--token` or `AZVPN_TOKEN`). Off-machine requests send `Authorization: Bearer …` or `x-azvpn-token`. A `?token=` query is refused and is not recorded. Non-loopback also requires `--tls` with a certificate and key. Loopback stays the ordinary path and can remain plain HTTP.
 
 ### Lab TLS
 

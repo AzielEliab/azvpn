@@ -174,8 +174,6 @@ export function uiHtml(): string {
     var transport = document.getElementById("transport");
     var sessionLine = document.getElementById("session-line");
     var tokenBox = document.getElementById("token");
-    var q = new URLSearchParams(location.search);
-    if (q.get("token") && tokenBox && !tokenBox.value) tokenBox.value = q.get("token");
 
     var kindLabels = {
       http_ws: "HTTP and WebSocket lab",

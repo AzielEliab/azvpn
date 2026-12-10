@@ -35,7 +35,7 @@ npx tsx src/cli.ts ui --tls --tls-cert ./lab-tls/cert.pem --tls-key ./lab-tls/ke
 
 `ui` binds 127.0.0.1 and brings the path up. The page rotates the circuit. Settings are under Advanced.
 People see a short status. Programs add `--json`.
-Non-loopback needs `--expose-non-loopback` and `--token` (`azvpn help advanced`).
+Non-loopback needs `--expose-non-loopback`, `--token`, and `--tls` with a cert and key (`azvpn help advanced`). A `?token=` query is refused.
 `--tls` without cert and key fail-closes.
 
 ## Download tracker
