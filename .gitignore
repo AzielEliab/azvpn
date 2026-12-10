@@ -2,6 +2,9 @@ node_modules/
 dist/
 .wrangler/
 .azvpn-state.json
+.azvpn-state.json.key
+.azvpn-state.json.quarantine-*
+.azvpn-state.json.*.tmp
 lab-tls/
 *.log
 .DS_Store

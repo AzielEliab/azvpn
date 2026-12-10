@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -126,7 +126,6 @@ describe("CLI", () => {
   it("prints doctor, sessions, and certificates for people and machines", async () => {
     const dir = mkdtempSync(join(tmpdir(), "azvpn-"));
     const state = join(dir, "state.json");
-    writeFileSync(state, "");
 
     const doctor = await capture(() => main(["doctor", "--state", state]));
     assert.equal(doctor.code, 0);
@@ -179,6 +178,32 @@ describe("CLI", () => {
     assert.equal(certBody.acme, "SLOT");
     assert.match(certBody.note, /Not ACME/);
   });
+
+  it("quarantines a damaged state file instead of starting over", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "azvpn-bad-"));
+    const state = join(dir, "state.json");
+    const damaged = Buffer.from("{ not a state file");
+    writeFileSync(state, damaged);
+    const doctor = await capture(() => main(["doctor", "--state", state]));
+    assert.equal(doctor.code, 2);
+    assert.match(doctor.stdout, /AZVPN-STATE-QUARANTINED/);
+    assert.doesNotMatch(doctor.stdout, /AZVPN is on/);
+    assert.equal(existsSync(state), false);
+    const quarantine = readdirSync(dir).find((name) => name.startsWith("state.json.quarantine-"));
+    assert.ok(quarantine);
+    assert.deepEqual(readFileSync(join(dir, quarantine)), damaged);
+
+    const again = await capture(() => main(["doctor", "--state", state]));
+    assert.equal(again.code, 2);
+    assert.match(again.stdout, /AZVPN-STATE-RECOVERY-REQUIRED/);
+    assert.deepEqual(readFileSync(join(dir, quarantine)), damaged);
+    assert.equal(existsSync(state), false);
+
+    const recovered = await capture(() => main(["doctor", "--state", state, "--recover-state"]));
+    assert.equal(recovered.code, 0);
+    assert.equal(existsSync(state), true);
+    assert.deepEqual(readFileSync(join(dir, quarantine)), damaged);
+  });
 });
 
 describe("local page", () => {
@@ -196,6 +221,7 @@ describe("local page", () => {
     assert.match(html, /max-width:\s*480px/);
     assert.doesNotMatch(html, /THIS IS NOT/);
     assert.doesNotMatch(html, /identity lock/i);
+    assert.doesNotMatch(html, /URLSearchParams|get\("token"\)/);
     assert.doesNotMatch(html, /Open session|Close session|Disconnect|Opt out|Opt-out|turn off|Disable/i);
     assert.equal((html.match(/<details/g) ?? []).length, 2);
     assert.doesNotMatch(html, /<details[^>]*open/);

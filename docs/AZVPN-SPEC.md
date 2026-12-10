@@ -43,7 +43,13 @@ No claim of “untraceable proven.” Layered peel and cell padding are not orig
 
 ## Bind
 
-Default listen host is `127.0.0.1`. Non-loopback requires `--expose-non-loopback` **and** a bearer token ≥16 characters (`--token` / `AZVPN_TOKEN`), or the process **refuses** (`AZVPN-BIND-REFUSED` / `AZVPN-AUTH-REQUIRED`). Unauthenticated exposure is refused.
+Default listen host is `127.0.0.1`. Non-loopback requires `--expose-non-loopback`, a bearer token ≥16 characters (`--token` / `AZVPN_TOKEN`), **and** TLS (`--tls` plus cert and key), or the process **refuses** (`AZVPN-BIND-REFUSED` / `AZVPN-AUTH-REQUIRED` / `AZVPN-BIND-TLS-REQUIRED`). Unauthenticated exposure is refused. Loopback remains the isolated lab path and can stay plain HTTP.
+
+URL query credentials (`?token=`) are refused (`AZVPN-QUERY-TOKEN-REFUSED`). The query value is not written into the refusal. Send `Authorization: Bearer` or `x-azvpn-token`.
+
+## State at rest
+
+Session keys, hop client keys, hop secret material, attach tickets, and the rest of the engine record are sealed in the state file (mode 0600). `AZVPN_STATE_PASSPHRASE` selects passphrase custody: scrypt plus XChaCha20-Poly1305, and the wrapping key is not stored in the state file. Without that variable, custody is `local-file`: the wrapping key is a sibling `*.key` file (mode 0600). A state file that is not a readable state document is renamed aside (`*.quarantine-*`). The original bytes stay there. AZVPN does not write a fresh file over them until `--recover-state`. A seal that does not open (`AZVPN-STATE-LOCKED`) is left in place. Version 1 plaintext files still load once and the next save rewrites them as a sealed file.
 
 ## TLS terminate
 

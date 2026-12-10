@@ -17,7 +17,7 @@ const FRAGGATE_CALL = "https://aziel-runtime.vibelock.workers.dev/v1/fraggate/ca
 const MOTTO =
   "App-layer envelopes and onion peel are REAL. HTTPS is REAL only when this process terminates TLS. Kernel VPN and public Tor stay SLOT.";
 const LIMITATION =
-  "THIS IS: AZVPN (AZVPN-CONCENTRATOR-1.0 + AZVPN-ONION-1.0) — Default listen() is a standalone application-layer HTTP/WS lab concentrator (plain Node http + ws, not TLS). HTTPS/TLS is REAL only when --tls plus cert/key actually terminate TLS; otherwise SLOT. Plus in-process multi-hop onion circuits (entry → middle → exit / rendezvous) with a designed hybrid PQC handshake (X25519 + ML-KEM-768; classical-only fail-closed). Encrypted envelopes, WS/WSS attach, onion layering, fixed-size cells, and local rendezvous join are REAL. Bind defaults to 127.0.0.1. THIS IS NOT: ACME, a WireGuard/OpenVPN/L3 kernel UDP concentrator, a public Tor directory/exit, SOCKS, origin-hiding fabric, or an untraceable proof. Those stay SLOT and refuse. Non-loopback listen requires --expose-non-loopback plus a bearer token or it refuses. NOT_QUANTUM_PROOF residuals stay labeled (host metadata, Grover AEAD, HN-DR, wipe side-channel). No latency theater. Sister private Lumen may adapter-pair later; this repo is standalone and holds no Lumen canon. Author: Aziel Eliab only.";
+  "THIS IS: AZVPN (AZVPN-CONCENTRATOR-1.0 + AZVPN-ONION-1.0) — Default listen() is a standalone application-layer HTTP/WS lab concentrator (plain Node http + ws, not TLS). HTTPS/TLS is REAL only when --tls plus cert/key actually terminate TLS; otherwise SLOT. Plus in-process multi-hop onion circuits (entry → middle → exit / rendezvous) with a designed hybrid PQC handshake (X25519 + ML-KEM-768; classical-only fail-closed). Encrypted envelopes, WS/WSS attach, onion layering, fixed-size cells, and local rendezvous join are REAL. Bind defaults to 127.0.0.1. THIS IS NOT: ACME, a WireGuard/OpenVPN/L3 kernel UDP concentrator, a public Tor directory/exit, SOCKS, origin-hiding fabric, or an untraceable proof. Those stay SLOT and refuse. Non-loopback listen requires --expose-non-loopback, a bearer token, and TLS (--tls plus cert and key) or it refuses. URL query tokens are refused. Session, hop, and ticket secrets are sealed in the state file. NOT_QUANTUM_PROOF residuals stay labeled (host metadata, Grover AEAD, HN-DR, wipe side-channel). No latency theater. Sister private Lumen may adapter-pair later; this repo is standalone and holds no Lumen canon. Author: Aziel Eliab only.";
 
 const LIVE_OPS = [
   "health", "skill", "doctor", "limitation", "describe",
@@ -77,7 +77,7 @@ npx tsx src/cli.ts ui
 npx tsx src/cli.ts open --peer alice --mode onion
 \`\`\`
 
-Open http://127.0.0.1:8787. Non-loopback needs \`--expose-non-loopback\` and a bearer token.
+Open http://127.0.0.1:8787. Non-loopback needs \`--expose-non-loopback\`, a bearer token, and \`--tls\` with a cert and key. A \`?token=\` query is refused.
 \`--tls\` without a cert and key fail-closes.
 
 ## Live ops (local lab and catalog)

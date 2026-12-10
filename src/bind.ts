@@ -64,19 +64,25 @@ export function assertBindPolicy(req: BindRequest): BindPolicy {
   if (!loopback && !req.exposeNonLoopback) {
     throw new BindPolicyError(
       "AZVPN-BIND-REFUSED",
-      `Non-loopback bind ${host} refused. Default is 127.0.0.1. Pass --expose-non-loopback and --token (or AZVPN_TOKEN) to opt in. Danger: off-box listen without that pair is refused. Prefer loopback.`,
+      `Non-loopback bind ${host} refused. Default is 127.0.0.1. Pass --expose-non-loopback, --token (or AZVPN_TOKEN), and --tls with a certificate and key. Loopback remains the isolated lab path.`,
     );
   }
   if (!loopback && (!token || token.length < MIN_TOKEN_LEN)) {
     throw new BindPolicyError(
       "AZVPN-AUTH-REQUIRED",
-      `Non-loopback bind ${host} requires a bearer token of at least ${MIN_TOKEN_LEN} characters (--token / AZVPN_TOKEN) plus --expose-non-loopback. Unauthenticated exposure is refused.`,
+      `Non-loopback bind ${host} requires a bearer token of at least ${MIN_TOKEN_LEN} characters (--token / AZVPN_TOKEN), --expose-non-loopback, and TLS. Unauthenticated exposure is refused.`,
     );
   }
   if (token && token.length < MIN_TOKEN_LEN) {
     throw new BindPolicyError(
       "AZVPN-AUTH-WEAK",
       `Token must be at least ${MIN_TOKEN_LEN} characters.`,
+    );
+  }
+  if (!loopback && !req.tls) {
+    throw new BindPolicyError(
+      "AZVPN-BIND-TLS-REQUIRED",
+      `Non-loopback bind ${host} without TLS is refused. Pass --tls with a certificate and key. Loopback remains the isolated lab path.`,
     );
   }
 
@@ -89,18 +95,21 @@ export function assertBindPolicy(req: BindRequest): BindPolicy {
     tls: Boolean(req.tls),
     danger: loopback
       ? undefined
-      : req.tls
-        ? "Non-loopback HTTPS bind. Token required. Node TLS is classical (HN-DR residual). Query ?token= leaks in logs and Referer. Prefer loopback."
-        : "Non-loopback HTTP/WS lab bind. Not TLS. Token required. Query ?token= leaks in logs and Referer. Prefer loopback.",
+      : "Non-loopback HTTPS bind. Token required in Authorization: Bearer or x-azvpn-token. URL query tokens are refused. Node TLS is classical (HN-DR residual). Prefer loopback.",
   };
 }
 
 export function extractToken(headers: IncomingHttpHeaders, queryToken?: string | null): string | undefined {
+  if (queryToken != null) {
+    throw new BindPolicyError(
+      "AZVPN-QUERY-TOKEN-REFUSED",
+      "URL query credentials are refused. Send Authorization: Bearer or x-azvpn-token. The query value was not recorded.",
+    );
+  }
   const auth = header(headers, "authorization");
   if (auth?.toLowerCase().startsWith("bearer ")) return auth.slice(7).trim();
   const named = header(headers, "x-azvpn-token");
   if (named) return named.trim();
-  if (queryToken) return queryToken;
   return undefined;
 }
 

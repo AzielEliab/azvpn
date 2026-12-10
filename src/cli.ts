@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { BindPolicyError, DEFAULT_BIND, DEFAULT_PORT } from "./bind.js";
 import { ensurePath, rotatePath } from "./boot.js";
 import { AzvpnEngine } from "./engine.js";
-import { saveEngine, withState } from "./persist.js";
+import { saveEngine, StatePersistError, withState, type StateOptions } from "./persist.js";
 import { helpAdvancedText, helpText, present, presentBoot, welcomeJson } from "./present.js";
 import { listen } from "./server.js";
 import { envFlag, TlsPolicyError, writeLabCertificate } from "./tls.js";
@@ -32,6 +32,7 @@ const BOOL_FLAGS = new Set([
   "--json",
   "--tls",
   "--expose-non-loopback",
+  "--recover-state",
   "--x25519-only",
   "--classical-only",
   "--help",
@@ -74,6 +75,14 @@ function statePath(args: string[]): string {
   return resolve(arg(args, "--state", process.env.AZVPN_STATE ?? ".azvpn-state.json")!);
 }
 
+function stateOptions(args: string[]): StateOptions {
+  return flag(args, "--recover-state") ? { recover: true } : {};
+}
+
+function useState<T>(args: string[], fn: (engine: AzvpnEngine) => T): T {
+  return withState(statePath(args), fn, stateOptions(args));
+}
+
 function printJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
@@ -85,6 +94,18 @@ function emit(asJson: boolean, command: string, result: Record<string, unknown>,
 
 export async function main(argv = process.argv.slice(2)): Promise<number> {
   const asJson = flag(argv, "--json");
+  try {
+    return await mainBody(argv, asJson);
+  } catch (err) {
+    if (err instanceof StatePersistError) {
+      emit(asJson, "state", err.toJSON());
+      return 2;
+    }
+    throw err;
+  }
+}
+
+async function mainBody(argv: string[], asJson: boolean): Promise<number> {
   const words = positionals(argv);
   const op = words[0];
   const helpAsked = flag(argv, "--help") || flag(argv, "-h") || op === "help";
@@ -99,7 +120,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
   if (!op) {
-    const boot = withState(statePath(argv), (engine) => ensurePath(engine));
+    const boot = useState(argv, (engine) => ensurePath(engine));
     if (asJson) {
       if (boot.ok === false) printJson(boot);
       else printJson(welcomeJson());
@@ -109,7 +130,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return boot.ok === false ? 2 : 0;
   }
   if (op === "rotate") {
-    const result = withState(statePath(argv), (engine) =>
+    const result = useState(argv, (engine) =>
       rotatePath(engine, { mode: arg(argv, "--mode"), peer: arg(argv, "--peer") }),
     );
     if (asJson) printJson(result);
@@ -158,7 +179,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     const engine = withState(path, (current) => {
       boot = ensurePath(current);
       return current;
-    });
+    }, stateOptions(argv));
     try {
       const listened = await listen({
         host,
@@ -219,7 +240,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
 
   if (op === "close" && !asJson) {
-    const retired = withState(statePath(argv), (engine) => {
+    const retired = useState(argv, (engine) => {
       const closed = engine.dispatch("close", payload);
       if (closed.ok === false) return closed;
       return ensurePath(engine);
@@ -232,7 +253,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
 
-  const result = withState(statePath(argv), (engine) => engine.dispatch(op, payload));
+  const result = useState(argv, (engine) => engine.dispatch(op, payload));
   emit(asJson, op, result, Boolean(id));
   return result.ok === false ? 2 : 0;
 }

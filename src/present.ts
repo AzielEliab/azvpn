@@ -88,10 +88,20 @@ Lab TLS (fail closed):
   AZVPN_TLS=1            same as --tls
 
 Bind:
-  Default is 127.0.0.1. Non-loopback is refused unless both:
+  Default is 127.0.0.1. Non-loopback is refused unless all of:
     --expose-non-loopback
     --token TOKEN        or AZVPN_TOKEN, at least 16 characters
-  Query ?token= leaks in logs and Referer. Prefer loopback.
+    --tls with a certificate and key
+  Send the token in Authorization: Bearer or x-azvpn-token.
+  A ?token= query is refused and is not recorded.
+  Loopback remains the isolated lab path and can stay plain HTTP.
+
+State file:
+  Session, hop, and ticket secrets are sealed (mode 0600).
+  AZVPN_STATE_PASSPHRASE keeps the wrapping key out of the state file.
+  Without it, a sibling .key file (mode 0600) holds that key.
+  A damaged state file is quarantined and is not replaced.
+  --recover-state starts a new file. The quarantine stays.
 
 HTTP/WS lab and in-process onion circuits are REAL on this process.
 WireGuard, public Tor, origin-hiding, and ACME are SLOT.
@@ -167,10 +177,22 @@ export function presentError(command: string, result: Record<string, unknown>, h
     return `TLS did not start. A certificate and a key are required.\nNext: azvpn cert --dir ./lab-tls\n      azvpn ui --tls --tls-cert ./lab-tls/cert.pem --tls-key ./lab-tls/key.pem\n(${code})\n`;
   }
   if (code === "AZVPN-BIND-REFUSED") {
-    return `Listening off this machine was refused. AZVPN stays on 127.0.0.1 unless you opt in.\nNext: azvpn ui\n      or azvpn ui --host 0.0.0.0 --expose-non-loopback --token YOUR_TOKEN\n(${code})\n`;
+    return `Listening off this machine was refused. AZVPN stays on 127.0.0.1 unless you opt in with TLS.\nNext: azvpn ui\n      or azvpn ui --host 0.0.0.0 --expose-non-loopback --token YOUR_TOKEN --tls --tls-cert ./lab-tls/cert.pem --tls-key ./lab-tls/key.pem\n(${code})\n`;
+  }
+  if (code === "AZVPN-BIND-TLS-REQUIRED") {
+    return `${note}\nNext: azvpn cert --dir ./lab-tls\n      azvpn ui --host 0.0.0.0 --expose-non-loopback --token YOUR_TOKEN --tls --tls-cert ./lab-tls/cert.pem --tls-key ./lab-tls/key.pem\n(${code})\n`;
   }
   if (code === "AZVPN-AUTH-REQUIRED" || code === "AZVPN-AUTH-WEAK") {
-    return `${note}\nNext: pass --token with at least 16 characters, together with --expose-non-loopback.\n(${code})\n`;
+    return `${note}\nNext: pass --token with at least 16 characters, together with --expose-non-loopback and --tls.\n(${code})\n`;
+  }
+  if (code === "AZVPN-QUERY-TOKEN-REFUSED") {
+    return `${note}\nNext: send Authorization: Bearer or x-azvpn-token. Do not put the token in the URL.\n(${code})\n`;
+  }
+  if (code === "AZVPN-STATE-QUARANTINED" || code === "AZVPN-STATE-RECOVERY-REQUIRED") {
+    return `${note}\nThe damaged file was not replaced.\nNext: azvpn --recover-state\n(${code})\n`;
+  }
+  if (code === "AZVPN-STATE-LOCKED") {
+    return `${note}\nNext: set AZVPN_STATE_PASSPHRASE to the passphrase that sealed this file.\n(${code})\n`;
   }
   if (code === "AZVPN-NOT-QUANTUM-PROOF") {
     return `${note}\nNext: azvpn open --peer alice --mode onion\n`;
