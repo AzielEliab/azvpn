@@ -365,7 +365,7 @@ describe("download tracker", () => {
     assert.match(toml, /name = "azvpn-download-tracker"/);
     assert.match(toml, /binding = "DOWNLOADS"/);
     assert.match(toml, /AZVPN_DOWNLOADS/);
-    assert.match(toml, /id = "00000000000000000000000000000000"/);
+    assert.match(toml, /id = "ebc6d0137f804cb184d1751ebf1f2510"/);
     assert.match(toml, /Do not reuse another product's namespace/);
     assert.match(toml, /workers_dev = true/);
   });
