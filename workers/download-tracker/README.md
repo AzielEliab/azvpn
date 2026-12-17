@@ -14,7 +14,7 @@ Stats: `https://azvpn-download-tracker.vibelock.workers.dev/stats`
 
 ## Count
 
-KV binding `DOWNLOADS`. Create namespace `AZVPN_DOWNLOADS` and replace the placeholder id in `wrangler.toml` before deploy. Do not reuse another product's namespace.
+KV binding `DOWNLOADS`. The checked-in id `ebc6d0137f804cb184d1751ebf1f2510` is the live `AZVPN_DOWNLOADS` namespace. Forks that self-host should create their own KV namespace. Do not reuse another product's namespace.
 
 Key layout: `azvpn|owner|repo|branch|fork`.
 

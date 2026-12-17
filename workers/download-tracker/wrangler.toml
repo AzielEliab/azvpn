@@ -4,8 +4,8 @@ compatibility_date = "2026-11-20"
 workers_dev = true
 account_id = "ac575a9b822bea2bed97d0ab73aed238"
 
-# Placeholder id. Before deploy, create KV namespace AZVPN_DOWNLOADS and
-# replace this id. Do not reuse another product's namespace.
+# Live KV namespace id for AZVPN_DOWNLOADS. Forks that self-host
+# should create their own KV namespace. Do not reuse another product's namespace.
 # Local `wrangler dev` simulates DOWNLOADS and does not need the live id.
 [[kv_namespaces]]
 binding = "DOWNLOADS"

@@ -356,7 +356,7 @@ describe("download tracker", () => {
     assert.equal(body.views, 0);
   });
 
-  it("documents the tracker URLs and a fresh AZVPN_DOWNLOADS namespace", () => {
+  it("documents the tracker URLs and the live AZVPN_DOWNLOADS namespace", () => {
     const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
     assert.match(readme, /https:\/\/azvpn-download-tracker\.vibelock\.workers\.dev\/download/);
     assert.match(readme, /https:\/\/azvpn-download-tracker\.vibelock\.workers\.dev\/stats/);
@@ -364,9 +364,19 @@ describe("download tracker", () => {
     const toml = readFileSync(new URL("../workers/download-tracker/wrangler.toml", import.meta.url), "utf8");
     assert.match(toml, /name = "azvpn-download-tracker"/);
     assert.match(toml, /binding = "DOWNLOADS"/);
-    assert.match(toml, /AZVPN_DOWNLOADS/);
+    assert.match(toml, /Live KV namespace id for AZVPN_DOWNLOADS/);
+    assert.match(toml, /Forks that self-host/);
+    assert.match(toml, /should create their own KV namespace/);
     assert.match(toml, /id = "ebc6d0137f804cb184d1751ebf1f2510"/);
     assert.match(toml, /Do not reuse another product's namespace/);
+    assert.doesNotMatch(toml, /Placeholder id/);
+    assert.doesNotMatch(toml, /replace this id/);
     assert.match(toml, /workers_dev = true/);
+    const workerReadme = readFileSync(new URL("../workers/download-tracker/README.md", import.meta.url), "utf8");
+    assert.match(workerReadme, /ebc6d0137f804cb184d1751ebf1f2510/);
+    assert.match(workerReadme, /live `AZVPN_DOWNLOADS` namespace/);
+    assert.match(workerReadme, /Forks that self-host should create their own KV namespace/);
+    assert.doesNotMatch(workerReadme, /placeholder id/i);
+    assert.doesNotMatch(workerReadme, /replace this id/);
   });
 });
