@@ -207,8 +207,8 @@ export function createAzvpnServer(opts: ServeOptions = {}) {
   return { server, engine, policy, tls };
 }
 
-export function listen(
-  opts: ServeOptions = {},
+export async function listen(
+  opts: ServeOptions & { fallback?: boolean } = {},
 ): Promise<{
   host: string;
   port: number;
@@ -224,25 +224,61 @@ export function listen(
   } catch (err) {
     return Promise.reject(err);
   }
-  const { server, engine, policy, tls } = created;
-  return new Promise((resolve, reject) => {
-    server.listen(port, host, () => {
-      const addr = server.address();
-      const bound = typeof addr === "object" && addr ? addr.port : port;
-      resolve({
-        host,
-        port: bound,
-        policy,
-        tls,
-        close: () =>
-          new Promise((done, fail) => {
-            server.close((err) => (err ? fail(err) : done()));
-          }),
+  // ARCH-001 / AUD-072: the documented default port stays the first try. When the
+  // caller did not pick a port (fallback) and it is taken (EADDRINUSE), bind the next
+  // free port in port..port+20 directly. An explicit --port / AZVPN_PORT never moves.
+  const span = 20;
+  const tryFallback = opts.fallback === true && port > 0;
+  const lastCandidate = Math.min(port + span, 65535);
+  let candidate = port;
+  for (;;) {
+    let attempt: ReturnType<typeof createAzvpnServer>;
+    try {
+      attempt = candidate === port ? created : createAzvpnServer({ ...opts, host, engine: opts.engine });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    const { server, engine, policy, tls } = attempt;
+    try {
+      return await new Promise<{
+        host: string;
+        port: number;
+        policy: BindPolicy;
+        tls: TlsMaterial;
+        close: () => Promise<void>;
+      }>((resolve, reject) => {
+        const onError = (err: Error) => {
+          server.close();
+          reject(err);
+        };
+        server.once("error", onError);
+        server.listen(candidate, host, () => {
+          server.off("error", onError);
+          server.on("error", () => undefined);
+          const addr = server.address();
+          const bound = typeof addr === "object" && addr ? addr.port : candidate;
+          resolve({
+            host,
+            port: bound,
+            policy,
+            tls,
+            close: () =>
+              new Promise((done, fail) => {
+                server.close((err) => (err ? fail(err) : done()));
+              }),
+          });
+        });
+        void engine;
       });
-    });
-    server.on("error", reject);
-    void engine;
-  });
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code;
+      if (tryFallback && code === "EADDRINUSE" && candidate < lastCandidate) {
+        candidate += 1;
+        continue;
+      }
+      throw err;
+    }
+  }
 }
 
 export { BindPolicyError, TlsPolicyError };
