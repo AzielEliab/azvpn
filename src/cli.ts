@@ -101,6 +101,16 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       emit(asJson, "state", err.toJSON());
       return 2;
     }
+    if ((err as NodeJS.ErrnoException | undefined)?.code === "EADDRINUSE") {
+      emit(asJson, "serve", {
+        ok: false,
+        code: "AZVPN-PORT-IN-USE",
+        note:
+          "That port is already in use (by AZVPN or another local app). " +
+          "Pick another with --port <port>, or start without --port to use the next free port.",
+      });
+      return 1;
+    }
     throw err;
   }
 }
@@ -181,7 +191,12 @@ async function mainBody(argv: string[], asJson: boolean): Promise<number> {
       return current;
     }, stateOptions(argv));
     try {
+      const portExplicit =
+        argv.includes("--port") ||
+        argv.some((a) => a.startsWith("--port=")) ||
+        Boolean(process.env.AZVPN_PORT);
       const listened = await listen({
+        fallback: !portExplicit,
         host,
         port,
         engine,
@@ -193,6 +208,11 @@ async function mainBody(argv: string[], asJson: boolean): Promise<number> {
         onChange: () => saveEngine(path, engine),
       });
       const scheme = listened.tls.enabled ? "https" : "http";
+      if (listened.port !== port) {
+        process.stdout.write(
+          `Port ${port} is already in use (by AZVPN or another local app); using port ${listened.port} instead.\n`,
+        );
+      }
       process.stdout.write(`Open ${scheme}://${host}:${listened.port}/\n`);
       process.stdout.write(boot.ok === false ? `AZVPN is repairing. ${String(boot.note ?? "")}\n` : "AZVPN is on.\n");
       if (listened.policy.danger) process.stdout.write(`${listened.policy.danger}\n`);
